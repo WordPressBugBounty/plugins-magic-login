@@ -63,6 +63,9 @@ class LoginManager {
 		add_action( 'wp_ajax_nopriv_magic_login_ajax_request', [ self::class, 'ajax_request' ] );
 		add_filter( 'wp_mail', [ self::class, 'maybe_add_auto_login_link' ], 999 );
 		add_filter( 'wp_mail', [ self::class, 'replace_magic_link_in_wp_mail' ], 999 );
+		// Run first, so placeholders added to these emails by the site itself still work.
+		add_filter( 'comment_moderation_text', [ MailPlaceholderGuard::class, 'remove_all' ], 0 );
+		add_filter( 'comment_notification_text', [ MailPlaceholderGuard::class, 'remove_all' ], 0 );
 	}
 
 	/**
@@ -80,6 +83,23 @@ class LoginManager {
 
 		// replace encoded placeholder
 		$atts['message'] = str_replace( '%7B%7BMAGIC_LINK%7D%7D', '{{MAGIC_LINK}}', $atts['message'] );
+
+		/**
+		 * Filter whether to remove the placeholders that could expose the login link
+		 *
+		 * Return false only for emails that don't contain any text submitted by visitors.
+		 *
+		 * @hook  magic_login_guard_mail_placeholders
+		 *
+		 * @param bool  $guard Whether to remove unsafe placeholders. Default true.
+		 * @param array $atts  wp_mail args
+		 *
+		 * @return bool
+		 * @since 2.8.3
+		 */
+		if ( apply_filters( 'magic_login_guard_mail_placeholders', true, $atts ) ) {
+			$atts['message'] = MailPlaceholderGuard::filter( $atts['message'] );
+		}
 
 		if ( false === strpos( $atts['message'], '{{MAGIC_LINK}}' ) ) {
 			return $atts;
